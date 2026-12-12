@@ -5,7 +5,7 @@ export const STAGE = { width: 1280, height: 800 };
 export const TOP_BAR = { x: 0, y: 0, w: 1280, h: 84 };
 export const VIEW = { x: 24, y: 100, w: 880, h: 624, tile: 40 };
 export const SIDE = { x: 928, y: 100, w: 328, h: 624 };
-export const MAP_BOX = { x: 944, y: 148, w: 296, h: 252 };
+export const MAP_BOX = { x: 944, y: 144, w: 296, h: 198 };
 export const BOTTOM_BAR = { x: 24, y: 736, w: 1232, h: 48 };
 
 export function cameraFor(game) {
