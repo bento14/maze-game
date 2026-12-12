@@ -10,15 +10,15 @@ export const TILE = { WALL: 0, FLOOR: 1, DOOR: 2 };
 
 export const LEVELS = [
   { name: 'The Flooded Steps', cellsX: 15, cellsY: 11, loops: 5, gems: 8, brassKeys: 1, doors: 1, traps: 4, wisps: 1,
-    palette: { wall: '#2e5f6b', wallTop: '#4d93a3', wallDark: '#17333b', floorA: '#20303a', floorB: '#263945', accent: '#57e6c9', glow: '#ffd97a' } },
+    feature: 'First tide · 1 wisp', par: 70, palette: { wall: '#173f4a', wallTop: '#2e7d8f', wallDark: '#0a222b', floorA: '#cfe3d8', floorB: '#bcd6cb', accent: '#0e9f8a', glow: '#ffd97a' } },
   { name: 'Ember Galleries', cellsX: 18, cellsY: 13, loops: 8, gems: 11, brassKeys: 2, doors: 2, traps: 8, wisps: 2,
-    palette: { wall: '#6b3a2e', wallTop: '#a3674d', wallDark: '#3b1f17', floorA: '#33241f', floorB: '#3d2b24', accent: '#ffb257', glow: '#ffe29a' } },
+    feature: 'Rune portals A · tide', par: 95, palette: { wall: '#4a2417', wallTop: '#8a4f30', wallDark: '#2a130b', floorA: '#f0dcbc', floorB: '#e6cda6', accent: '#c96a1e', glow: '#ffe29a' } },
   { name: 'The Sunken Vault', cellsX: 21, cellsY: 15, loops: 12, gems: 14, brassKeys: 2, doors: 2, traps: 12, wisps: 3,
-    palette: { wall: '#31556e', wallTop: '#5d8fb0', wallDark: '#16293a', floorA: '#1d2c3a', floorB: '#243747', accent: '#ffd257', glow: '#fff0b3' } },
+    feature: 'Portals A+B · shrines', par: 120, palette: { wall: '#1c3a52', wallTop: '#3d729c', wallDark: '#0d1f30', floorA: '#d7e6f2', floorB: '#c2d8ea', accent: '#1e7fb8', glow: '#fff0b3' } },
   { name: 'Thorn Catacombs', cellsX: 24, cellsY: 17, loops: 16, gems: 17, brassKeys: 3, doors: 3, traps: 18, wisps: 4,
-    palette: { wall: '#4a3566', wallTop: '#7a5da3', wallDark: '#271a3b', floorA: '#2a2138', floorB: '#332947', accent: '#c792ff', glow: '#ffd97a' } },
+    feature: 'High tide · 4 wisps', par: 150, palette: { wall: '#31204d', wallTop: '#5d4390', wallDark: '#1a1030', floorA: '#e2d9f2', floorB: '#d0c2e8', accent: '#7a4fc9', glow: '#ffd97a' } },
   { name: 'Heart of the Deep', cellsX: 27, cellsY: 19, loops: 22, gems: 22, brassKeys: 3, doors: 3, traps: 26, wisps: 5,
-    palette: { wall: '#5e2b3a', wallTop: '#96506a', wallDark: '#33141f', floorA: '#301e28', floorB: '#3a2531', accent: '#ff7a9c', glow: '#ffe29a' } },
+    feature: 'Everything · 5 wisps', par: 180, palette: { wall: '#471c2b', wallTop: '#7d3a52', wallDark: '#270e18', floorA: '#f2d9dc', floorB: '#e8c2c9', accent: '#c93a5e', glow: '#ffe29a' } },
 ];
 
 function carveCells(cellsX, cellsY, rng) {
@@ -134,6 +134,27 @@ export function generateVault(levelIndex, seed, difficulty) {
   const hearts = spread(levelIndex >= 2 ? 2 : 1, 14, 14).map((t) => ({ ...t, taken: false }));
   const flarePickups = spread(2, 10, 12).map((t) => ({ ...t, taken: false }));
 
+  // Rune portal pairs, set far apart: a shortcut you must earn by finding
+  // both ends. Level 1 teaches the tide first; pairs arrive from level 2.
+  const portalPairs = levelIndex === 0 ? 0 : levelIndex >= 2 ? 2 : 1;
+  const portals = [];
+  const portalColors = ['#b06ee8', '#2ec5e8'];
+  for (let pair = 0; pair < portalPairs; pair++) {
+    const ends = spread(2, 12, Math.floor((width + height) / 2.2));
+    if (ends.length < 2) break;
+    for (const end of ends) {
+      portals.push({ x: end.x, y: end.y, pair: 'AB'[pair], color: portalColors[pair] });
+    }
+  }
+  // Lantern shrines: light one to heal, refill stamina and reveal the map
+  // around it — a checkpoint worth detouring for when wisps close in.
+  const shrines = spread(levelIndex >= 2 ? 2 : 1, 10, 16)
+    .map((t) => ({ ...t, lit: false }));
+  // Low corridors the tide floods: shell-marked, spread through the vault
+  // so the high-tide route is a real decision, never a full block.
+  const floodTiles = spread(Math.floor(spec.cellsX * spec.cellsY * 0.3), 3, 4);
+  const floodSet = new Set(floodTiles.map((t) => `${t.x},${t.y}`));
+
   const torches = [];
   for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
     if (tiles[at(x, y)] !== TILE.WALL) continue;
@@ -147,7 +168,7 @@ export function generateVault(levelIndex, seed, difficulty) {
   return {
     spec, levelIndex, width, height, tiles, start, exit, seal,
     sealTaken: false, brassKeys, doors, gems, traps, hearts, flarePickups,
-    torches, wispSpawns, explored: new Uint8Array(width * height),
+    torches, wispSpawns, portals, shrines, floodTiles, floodSet, explored: new Uint8Array(width * height),
     floorTotal: floorsByDistance.length + 3,
   };
 }
