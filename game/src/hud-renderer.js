@@ -5,6 +5,8 @@
 import { TOP_BAR, SIDE, MAP_BOX, BOTTOM_BAR } from './layout.js';
 import { TILE } from './maze-generator.js';
 import { formatTime, exploredPercent, difficultyOf } from './game-state.js';
+import { tidePhase } from './tide-system.js';
+import { objectiveCompass } from './objective-compass.js';
 
 function panel(ctx, x, y, w, h, fill = 'rgba(13,24,38,0.92)', stroke = '#2b4a63') {
   ctx.fillStyle = fill;
@@ -32,7 +34,7 @@ export function drawTopBar(ctx, game, muted) {
   ctx.fillText('Lantern of the Sunken Vault', 32, 44);
   ctx.fillStyle = '#8fb6cc';
   ctx.font = 'bold 13px system-ui, sans-serif';
-  ctx.fillText(`LEVEL ${game.levelIndex + 1} / 5 · ${game.vault.spec.name.toUpperCase()} · ${difficultyOf(game).label}`, 33, 67);
+  ctx.fillText(`LEVEL ${game.levelIndex + 1} / 5 · ${game.vault.spec.name.toUpperCase()} · ${game.vault.spec.feature.toUpperCase()} · PAR ${formatTime(game.vault.spec.par)}`, 33, 67);
 
   statBlock(ctx, 560, 30, 'TIME', formatTime(game.runTime), '#ffffff', 32);
   statBlock(ctx, 700, 30, 'STEPS', String(game.steps), '#ffffff', 32);
@@ -104,6 +106,8 @@ export function drawMinimap(ctx, game) {
     ctx.textAlign = 'center';
     ctx.fillText('EXIT', ex, ey - 12);
   }
+  for (const portal of vault.portals) if (seenAt(portal.x, portal.y)) dot(portal.x, portal.y, portal.color, 4.4);
+  for (const shrine of vault.shrines) if (seenAt(shrine.x, shrine.y)) dot(shrine.x, shrine.y, shrine.lit ? '#ffd97a' : '#ffffff', 3.8);
   for (const wisp of game.wisps) {
     if (seenAt(Math.floor(wisp.x), Math.floor(wisp.y))) dot(Math.floor(wisp.x), Math.floor(wisp.y), '#ff5d73', 3.6);
   }
@@ -121,7 +125,7 @@ export function drawSideRail(ctx, game) {
   drawMinimap(ctx, game);
   const p = game.player;
   const vault = game.vault;
-  let y = MAP_BOX.y + MAP_BOX.h + 52;
+  let y = MAP_BOX.y + MAP_BOX.h + 48;
 
   // Objective, always explicit.
   ctx.fillStyle = p.hasSeal ? 'rgba(11,95,76,0.85)' : 'rgba(107,77,0,0.8)';
@@ -130,7 +134,41 @@ export function drawSideRail(ctx, game) {
   ctx.font = 'bold 16px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText(p.hasSeal ? '☀ SEAL HELD — REACH THE EXIT!' : '☀ FIND THE SUN SEAL, THEN EXIT', SIDE.x + SIDE.w / 2, y + 4);
-  y += 62;
+  y += 50;
+
+  // Compass dial + tide meter: where the objective is, and when the
+  // low corridors flood. Both counted, both always on screen.
+  const compass = objectiveCompass(game);
+  const dialX = SIDE.x + 40, dialY = y + 22;
+  ctx.fillStyle = '#08111c';
+  ctx.beginPath(); ctx.arc(dialX, dialY, 27, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = compass.color; ctx.lineWidth = 2.4; ctx.stroke();
+  ctx.save();
+  ctx.translate(dialX, dialY);
+  ctx.rotate(compass.angle);
+  ctx.fillStyle = compass.color;
+  ctx.beginPath();
+  ctx.moveTo(20, 0); ctx.lineTo(-8, -8); ctx.lineTo(-2, 0); ctx.lineTo(-8, 8);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#8fb6cc';
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.fillText('COMPASS', SIDE.x + 78, y + 2);
+  ctx.fillStyle = compass.color;
+  ctx.font = 'bold 17px system-ui, sans-serif';
+  ctx.fillText(`${compass.label} · ${compass.steps ?? '—'} steps`, SIDE.x + 78, y + 24);
+  const tide = tidePhase(game);
+  ctx.fillStyle = '#8fb6cc';
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.fillText(`${tide.label} · ${Math.ceil(tide.until)}s`, SIDE.x + 78, y + 44);
+  ctx.fillStyle = '#16283a';
+  ctx.beginPath(); ctx.roundRect(SIDE.x + 78, y + 50, SIDE.w - 96, 9, 4); ctx.fill();
+  ctx.fillStyle = tide.id === 'warning' || tide.id === 'high' ? '#2e9be8' : '#57c8ff';
+  if (tide.fill > 0.02) {
+    ctx.beginPath(); ctx.roundRect(SIDE.x + 78, y + 50, (SIDE.w - 96) * tide.fill, 9, 4); ctx.fill();
+  }
+  y += 96;
 
   // Hearts.
   ctx.textAlign = 'left';
@@ -143,11 +181,11 @@ export function drawSideRail(ctx, game) {
   ctx.fillText('HEARTS', SIDE.x + 18, y - 26);
   const gemsHere = vault.gems.filter((g) => g.taken).length;
   statBlock(ctx, SIDE.x + 176, y - 26, '◆ GEMS', `${gemsHere}/${vault.gems.length}`, '#ff9ae2', 24);
-  y += 38;
+  y += 30;
   statBlock(ctx, SIDE.x + 18, y - 20, 'BRASS KEYS', String(p.brassKeys), '#ffcf6e', 24);
   statBlock(ctx, SIDE.x + 130, y - 20, '☀ SUN SEAL', p.hasSeal ? 'HELD' : '—', p.hasSeal ? '#ffd257' : '#8fb6cc', 24);
   statBlock(ctx, SIDE.x + 248, y - 20, '✦ FLARES', String(p.flares), '#9be7ff', 24);
-  y += 36;
+  y += 28;
 
   // Dash stamina.
   ctx.fillStyle = '#8fb6cc';
@@ -161,7 +199,11 @@ export function drawSideRail(ctx, game) {
   if (p.stamina > 0.01) {
     ctx.beginPath(); ctx.roundRect(SIDE.x + 18, y + 7, (SIDE.w - 36) * p.stamina, 14, 7); ctx.fill();
   }
-  y += 46;
+  y += 32;
+  ctx.fillStyle = '#8fb6cc';
+  ctx.font = 'bold 12px system-ui, sans-serif';
+  ctx.fillText(`COMBO ${game.combo > 1 ? 'x' + game.combo : '—'}   ·   SHRINES LIT ${p.shrinesLit}/${vault.shrines.length}   ·   PAR ${formatTime(vault.spec.par)}`, SIDE.x + 18, y);
+  y += 20;
 
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 14px system-ui, sans-serif';
@@ -169,10 +211,9 @@ export function drawSideRail(ctx, game) {
   ctx.fillStyle = '#c7dcee';
   ctx.font = '13.5px system-ui, sans-serif';
   const lines = [
-    'WASD / Arrows — move        SHIFT — dash',
-    'SPACE — lantern flare (map + stun)',
-    'Click corridor — mark route trail',
-    'P pause · R restart · M mute',
+    'WASD/Arrows move · SHIFT dash · SPACE flare',
+    'Click corridor — route trail · portals A/B jump',
+    'P pause · R restart · M mute · shrine = heal',
   ];
   lines.forEach((line, i) => ctx.fillText(line, SIDE.x + 18, y + 22 + i * 20));
 }
