@@ -57,9 +57,11 @@ function stageCover(game, particles) {
   teleport(game, spot);
   setWaypoint(game, vault.exit.x, vault.exit.y);
   placeWispsNear(game, [toExit[Math.max(0, toExit.length - 12)], toExit[Math.max(0, toExit.length - 16)]]);
-  game.runTime = 187; game.levelTime = 96; game.steps = 342; game.levelSteps = 171;
+  game.combo = 4; game.comboTimer = 3;
+  if (vault.shrines[0]) { vault.shrines[0].lit = true; game.player.shrinesLit = 1; }
+  game.runTime = 203; game.levelTime = 112; game.steps = 342; game.levelSteps = 171;
   game.score = 4850;
-  say(game, 'SUN SEAL claimed! Follow the dotted trail to the EXIT — a wisp is hunting you.', 99);
+  say(game, 'SUN SEAL claimed! Compass + bold trail to the EXIT — tide high, wisp hunting.', 99);
   particles.burst(game.player.x, game.player.y, 26, { color: '#ffd97a', rise: true });
 }
 
@@ -85,10 +87,18 @@ function stageDoor(game, particles) {
     key.x = near.x; key.y = near.y;
     revealAround(game, key.x + 0.5, key.y + 0.5, 3);
   }
-  setWaypoint(game, vault.seal.x, vault.seal.y);
-  game.runTime = 74; game.levelTime = 74; game.steps = 128; game.levelSteps = 128;
+  const portal = vault.portals[0];
+  if (portal) {
+    const nearPortal = route[Math.max(1, route.length - 6)];
+    portal.x = nearPortal.x; portal.y = nearPortal.y;
+    revealAround(game, portal.x + 0.5, portal.y + 0.5, 3.4);
+  }
+  // Short bold trail to portal A: the choice, not the whole vault.
+  if (portal) setWaypoint(game, portal.x, portal.y);
+  else setWaypoint(game, beside.x, beside.y);
+  game.runTime = 88; game.levelTime = 88; game.steps = 128; game.levelSteps = 128;
   game.score = 1250;
-  say(game, 'Locked brass door ahead. Grab the key, or take the long way round.', 99);
+  say(game, 'Rune portal A, locked brass door, tide rising — grab the key or jump the portal.', 99);
   particles.burst(game.player.x, game.player.y, 16, { color: '#ffb257', rise: true });
 }
 
@@ -113,10 +123,13 @@ function stageDeep(game, particles) {
   game.player.flares = 1;
   game.flareFx = 0.55;
   revealAround(game, game.player.x, game.player.y, 10.5);
-  setWaypoint(game, vault.seal.x, vault.seal.y);
-  game.runTime = 512; game.levelTime = 148; game.steps = 901; game.levelSteps = 264;
+  // Short trail up to the sealed EXIT: readable, not a vault-wide scribble.
+  setWaypoint(game, vault.exit.x, vault.exit.y);
+  game.combo = 6; game.comboTimer = 3;
+  if (vault.shrines[0]) { vault.shrines[0].lit = true; game.player.shrinesLit = 1; }
+  game.runTime = 520; game.levelTime = 156; game.steps = 901; game.levelSteps = 264;
   game.score = 9200;
-  say(game, 'Lantern flare! Map revealed, wisps stunned — spike traps guard the deep.', 99);
+  say(game, 'Lantern flare! Tide high, wisps stunned, shrine lit — spike traps guard the deep.', 99);
   particles.ring(game.player.x, game.player.y, 48, '#9be7ff');
 }
 
@@ -132,16 +145,16 @@ function stageWin(game, particles) {
   collectGems(game, 18);
   teleport(game, vault.exit);
   game.levelResults = [
-    { level: 1, time: 58, steps: 121, gems: 6, gemsTotal: 8, explored: 64 },
-    { level: 2, time: 83, steps: 176, gems: 8, gemsTotal: 11, explored: 58 },
-    { level: 3, time: 104, steps: 229, gems: 11, gemsTotal: 14, explored: 61 },
-    { level: 4, time: 127, steps: 284, gems: 13, gemsTotal: 17, explored: 55 },
-    { level: 5, time: 149, steps: 337, gems: 18, gemsTotal: 22, explored: 52 },
+    { level: 1, time: 42, steps: 121, gems: 6, gemsTotal: 8, explored: 64 },
+    { level: 2, time: 52, steps: 176, gems: 8, gemsTotal: 11, explored: 58 },
+    { level: 3, time: 61, steps: 229, gems: 11, gemsTotal: 14, explored: 61 },
+    { level: 4, time: 63, steps: 284, gems: 13, gemsTotal: 17, explored: 55 },
+    { level: 5, time: 67, steps: 337, gems: 18, gemsTotal: 22, explored: 52 },
   ];
   game.gemsGot = 56; game.gemsTotal = 72;
-  game.runTime = 521; game.levelTime = 149; game.steps = 1147; game.levelSteps = 337;
-  game.score = 18450;
-  game.bestTime = 521;
+  game.runTime = 285; game.levelTime = 67; game.steps = 1147; game.levelSteps = 337;
+  game.score = 24150;
+  game.bestTime = 285;
   game.mode = MODES.GAME_CLEAR;
   particles.ring(game.player.x, game.player.y, 60, '#ffe29a');
 }
