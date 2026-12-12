@@ -51,6 +51,8 @@ export function createAudio() {
     flare: () => tone(400, 0.5, { gain: 0.14, slideTo: 1600 }),
     dash: () => tone(300, 0.16, { type: 'triangle', gain: 0.08, slideTo: 700 }),
     heart: () => { tone(587, 0.2, { gain: 0.13 }); tone(880, 0.3, { gain: 0.13, delay: 0.11 }); },
+    portal: () => { tone(520, 0.34, { gain: 0.12, slideTo: 1560 }); tone(1040, 0.3, { gain: 0.08, delay: 0.08, slideTo: 2080 }); },
+    shrine: () => [659, 880, 1318].forEach((f, i) => tone(f, 0.36, { gain: 0.11, delay: i * 0.1 })),
     clear: () => [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, 0.42, { gain: 0.14, delay: i * 0.11 })),
     gameOver: () => [392, 330, 262, 196].forEach((f, i) => tone(f, 0.5, { type: 'triangle', gain: 0.14, delay: i * 0.17 })),
     startDrone() {
