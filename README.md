@@ -6,9 +6,11 @@
 
 A top-down maze explorer built for the Make.fun
 [best maze game](https://make.fun/competitions/best-maze-game-20261212-1200)
-bounty. Five flooded vaults, one Sun Seal each, a fog-of-war map that fills
-in as you explore, and sentry wisps that make every wrong turn cost hearts
-and time.
+bounty. Five flooded vaults, one Sun Seal each, rune portal pairs, a rising tide
+that floods shell-marked corridors on a clock, lantern shrines, an
+objective compass, a fog-of-war map that fills in as you explore, and
+sentry wisps that make every wrong turn cost hearts and time. Bright
+corridor stone against deep walls, so the maze reads at a glance.
 
 ## Play
 
@@ -31,9 +33,15 @@ with WebAudio; every wall, gem and wisp is drawn on canvas.
 - **Timed and counted:** run timer, level timer, step counter, score, gems,
   hearts, brass keys, seal state, flares and dash stamina are always up.
 - **Tools that change the route:** brass keys open locked shortcut doors,
-  **Shift** dashes on a stamina bar, **Space** fires a lantern flare that
-  reveals the map and stuns wisps, and **clicking a corridor** marks a
-  dotted BFS route trail to it.
+  **rune portals A/B** throw you across the vault, **lantern shrines**
+  heal and reveal, **Shift** dashes on a stamina bar, **Space** fires a
+  lantern flare that reveals the map and stuns wisps, and **clicking a
+  corridor** marks a bold BFS route trail to it. An **objective compass**
+  (HUD dial + edge arrow) always points at the Seal, then the EXIT, with
+  the true corridor distance in steps; each level shows its **par time**.
+- **The tide:** low shell-marked corridors flood on a 26-second cycle
+  (warning → high → receding, meter in the HUD). Wading slows you and
+  drains stamina, so the safe route changes while you run it.
 - **Wrong turns cost:** sentry wisps patrol and chase through real
   corridors (touch: −1 heart, +5s), spike traps bite (−1 heart, +3s, slow),
   and gem combos reward a fast, brave line.
@@ -70,6 +78,9 @@ writes `dossier.json` with the vendored make.fun library.
 | `game/src/particles.js` | Pooled particle bursts and rings |
 | `game/src/layout.js` | Shared stage geometry and camera |
 | `game/src/seeded-rng.js` | Reproducible random numbers |
+| `game/src/tide-system.js` | Rising-tide cycle and wading |
+| `game/src/portal-pairs.js` | Rune portal pair teleporting |
+| `game/src/objective-compass.js` | Compass target, angle, step distance |
 | `game/src/screenshot-staging.js` | Deterministic screenshot states |
 
 MIT licensed — see `LICENSE`.
