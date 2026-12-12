@@ -5,6 +5,8 @@
 import { generateVault, isSolid, TILE, LEVELS } from './maze-generator.js';
 import { findRoute } from './pathfinding.js';
 import { makeRng } from './seeded-rng.js';
+import { tidePhase, wadingDepth } from './tide-system.js';
+import { tryPortal } from './portal-pairs.js';
 
 export const DIFFICULTIES = [
   { id: 'wanderer', label: 'WANDERER', hearts: 5, wispBonus: -1, wispSpeed: 0.78, flares: 4, scoreMul: 1,
@@ -57,7 +59,7 @@ export function startLevel(game, levelIndex) {
     hearts: game.levelIndex === 0 ? diff.hearts : Math.min(diff.hearts, (game.player?.hearts ?? diff.hearts) + 1),
     maxHearts: diff.hearts,
     stamina: 1, flares: diff.flares, brassKeys: 0, hasSeal: false,
-    invuln: 0, dashing: false, slowTimer: 0, stepSound: 0,
+    invuln: 0, dashing: false, slowTimer: 0, stepSound: 0, portalCooldown: 0, shrinesLit: 0, wading: 0,
   };
   game.wisps = game.vault.wispSpawns.map((s, i) => ({
     x: s.x + 0.5, y: s.y + 0.5, route: null, routeAt: 0,
@@ -66,7 +68,7 @@ export function startLevel(game, levelIndex) {
   }));
   game.mode = MODES.PLAYING;
   revealAround(game, game.player.x, game.player.y, 4.6);
-  say(game, `Level ${levelIndex + 1}: ${LEVELS[levelIndex].name} — find the Sun Seal, then the EXIT.`, 4.5);
+  say(game, `Level ${levelIndex + 1}: ${LEVELS[levelIndex].name} (${LEVELS[levelIndex].feature}) — Sun Seal, then EXIT. Par ${formatTime(LEVELS[levelIndex].par)}.`, 4.5);
 }
 
 export function say(game, text, seconds = 3) {
@@ -197,6 +199,18 @@ function collectPickups(game, audio, particles) {
     audio.key();
     particles.burst(flare.x + 0.5, flare.y + 0.5, 20, { color: '#9be7ff' });
   }
+  for (const shrine of vault.shrines) {
+    if (shrine.lit || Math.hypot(shrine.x + 0.5 - p.x, shrine.y + 0.5 - p.y) >= 0.72) continue;
+    shrine.lit = true;
+    p.shrinesLit++;
+    p.hearts = Math.min(p.maxHearts, p.hearts + 1);
+    p.stamina = 1;
+    game.score += Math.round(250 * difficultyOf(game).scoreMul);
+    revealAround(game, shrine.x + 0.5, shrine.y + 0.5, 6.5);
+    say(game, 'Lantern shrine lit! +1 heart, stamina full, map revealed. +250', 3.4);
+    audio.shrine();
+    particles.ring(shrine.x + 0.5, shrine.y + 0.5, 52, '#ffd97a');
+  }
 }
 
 function updateWisps(game, dt, audio, particles) {
@@ -256,7 +270,7 @@ function checkExit(game, audio, particles) {
     }
     return;
   }
-  const par = 55 + game.levelIndex * 35;
+  const par = game.vault.spec.par;
   const timeBonus = Math.max(0, Math.round((par - game.levelTime) * 10));
   const gemBonus = game.vault.gems.filter((g) => g.taken).length * 25;
   game.score += Math.round((1000 + timeBonus + gemBonus) * difficultyOf(game).scoreMul);
@@ -310,6 +324,9 @@ export function updateGame(game, dt, input, audio, particles) {
   const p = game.player;
   if (p.invuln > 0) p.invuln -= dt;
   if (p.slowTimer > 0) p.slowTimer -= dt;
+  if (p.portalCooldown > 0) p.portalCooldown -= dt;
+  p.wading = wadingDepth(game);
+  if (p.wading > 0.6 && game.messageTimer <= 0) say(game, 'Wading the tide — slow going. Shell-marked corridors flood first.', 2.4);
 
   const move = input.moveVector();
   p.moving = move.x !== 0 || move.y !== 0;
@@ -321,6 +338,7 @@ export function updateGame(game, dt, input, audio, particles) {
 
   let speed = p.dashing ? 8.4 : 4.7;
   if (p.slowTimer > 0) speed *= 0.45;
+  if (p.wading > 0) { speed *= 1 - 0.42 * p.wading; p.stamina = Math.max(0, p.stamina - dt * 0.18 * p.wading); }
   const radius = 0.32;
   const nx = p.x + move.x * speed * dt;
   if (!circleHitsWall(game, nx, p.y, radius)) p.x = nx;
@@ -362,10 +380,12 @@ export function updateGame(game, dt, input, audio, particles) {
 
   tryOpenDoorNear(game, audio, particles);
   collectPickups(game, audio, particles);
+  if (tryPortal(game, audio, particles, say)) revealAround(game, p.x, p.y, 4.6);
   updateWisps(game, dt, audio, particles);
   if (game.mode === MODES.PLAYING) checkExit(game, audio, particles);
 }
 
+export { tidePhase };
 export function starRating(game) {
   const gemShare = game.gemsTotal ? game.gemsGot / game.gemsTotal : 0;
   let stars = 1;
