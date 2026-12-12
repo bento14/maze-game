@@ -5,6 +5,8 @@
 import { TILE, tileAt } from './maze-generator.js';
 import { VIEW, cameraFor } from './layout.js';
 import { tileHash } from './seeded-rng.js';
+import { tidePhase, isFloodTile } from './tide-system.js';
+import { objectiveCompass } from './objective-compass.js';
 
 const GEM_COLORS = ['#57e6ff', '#ff7ad9', '#ffe257'];
 
@@ -58,14 +60,18 @@ function drawWallTile(ctx, vault, tx, ty, sx, sy, t, pal) {
 }
 
 function drawFloorTile(ctx, vault, tx, ty, sx, sy, t, pal) {
-  ctx.fillStyle = (tx + ty) % 2 === 0 ? pal.floorA : pal.floorB;
+  // Bright worn stone: the corridor itself is the lightest thing on
+  // screen, walls the darkest, so the maze reads at thumbnail size.
+  ctx.fillStyle = pal.wallDark;
   ctx.fillRect(sx, sy, t, t);
-  ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-  ctx.strokeRect(sx + 0.5, sy + 0.5, t - 1, t - 1);
+  ctx.fillStyle = (tx + ty) % 2 === 0 ? pal.floorA : pal.floorB;
+  roundRect(ctx, sx + 1, sy + 1, t - 2, t - 2, 3); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.fillRect(sx + 4, sy + 3, t - 8, 2);
   const v = tileHash(tx, ty, 91);
   if (v > 0.9) { // worn rune circle in the stone
     ctx.strokeStyle = pal.accent;
-    ctx.globalAlpha = 0.28;
+    ctx.globalAlpha = 0.4;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.arc(sx + t / 2, sy + t / 2, 9, 0, Math.PI * 2);
@@ -297,6 +303,99 @@ function drawPlayer(ctx, game, sx, sy, clock) {
   ctx.globalAlpha = 1;
 }
 
+function drawPortal(ctx, portal, sx, sy, t, clock) {
+  const cx = sx + t / 2, cy = sy + t / 2;
+  glowCircle(ctx, cx, cy, 46, portal.color, 0.55);
+  for (let i = 0; i < 3; i++) {
+    ctx.strokeStyle = portal.color;
+    ctx.globalAlpha = 0.95 - i * 0.25;
+    ctx.lineWidth = 3.4 - i * 0.7;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 16 - i * 4.5, 12 - i * 3.2, clock * (0.9 + i * 0.4) * (i % 2 ? -1 : 1), 0, Math.PI * 1.55);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = portal.color;
+  ctx.beginPath(); ctx.arc(cx, cy - 19, 9.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(portal.pair, cx, cy - 18.5);
+}
+
+function drawShrine(ctx, shrine, sx, sy, t, clock) {
+  const cx = sx + t / 2, cy = sy + t / 2;
+  if (shrine.lit) glowCircle(ctx, cx, cy, 54, '#ffd97a', 0.6);
+  ctx.fillStyle = '#3a3f4a';
+  roundRect(ctx, cx - 11, cy + 8, 22, 7, 2); ctx.fill();
+  ctx.fillRect(cx - 3, cy - 4, 6, 13);
+  ctx.fillStyle = shrine.lit ? '#ffd97a' : '#8fa3b8';
+  roundRect(ctx, cx - 10, cy - 21, 20, 18, 5); ctx.fill();
+  ctx.fillStyle = shrine.lit ? '#fff3c4' : '#5d6b7a';
+  const flicker = shrine.lit ? Math.sin(clock * 9 + shrine.x) * 1.4 : 0;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy - 12, 5.4, 7.6 + flicker, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.font = 'bold 10px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = shrine.lit ? '#ffe9a8' : '#c7dcee';
+  ctx.fillText(shrine.lit ? 'SHRINE LIT' : 'SHRINE', cx, sy - 4);
+}
+
+function drawFloodWash(ctx, game, x0, x1, y0, y1, toScreenX, toScreenY, t) {
+  const tide = tidePhase(game);
+  for (const tile of game.vault.floodTiles) {
+    if (tile.x < x0 || tile.x > x1 || tile.y < y0 || tile.y > y1) continue;
+    const sx = toScreenX(tile.x), sy = toScreenY(tile.y);
+    // Pale shell marker: this corridor floods first, even at low tide.
+    ctx.strokeStyle = 'rgba(30,90,140,0.55)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(sx + t - 9, sy + 9, 4.6, Math.PI * 0.15, Math.PI * 1.15);
+    ctx.stroke();
+    if (tide.fill <= 0.02) continue;
+    const depth = t * 0.6 * tide.fill;
+    ctx.fillStyle = `rgba(24,110,190,${0.26 + tide.fill * 0.26})`;
+    roundRect(ctx, sx + 2, sy + t - 2 - depth, t - 4, depth, 5); ctx.fill();
+    ctx.strokeStyle = 'rgba(190,235,255,0.9)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const waveY = sy + t - 2 - depth;
+    for (let wx = 0; wx <= t - 6; wx += 6) {
+      const wy = waveY + Math.sin(game.clock * 5 + tile.x * 2 + wx * 0.35) * 1.8;
+      if (wx === 0) ctx.moveTo(sx + 3 + wx, wy); else ctx.lineTo(sx + 3 + wx, wy);
+    }
+    ctx.stroke();
+  }
+}
+
+function drawObjectiveArrow(ctx, game, toScreenX, toScreenY) {
+  const compass = objectiveCompass(game);
+  const px = toScreenX(game.player.x), py = toScreenY(game.player.y);
+  const dist = Math.hypot(compass.x + 0.5 - game.player.x, compass.y + 0.5 - game.player.y);
+  if (dist < 3.2) return; // target already on screen and labelled
+  const ax = px + Math.cos(compass.angle) * 58;
+  const ay = py + Math.sin(compass.angle) * 58;
+  ctx.save();
+  ctx.translate(ax, ay);
+  ctx.rotate(compass.angle);
+  ctx.fillStyle = compass.color;
+  ctx.strokeStyle = 'rgba(6,13,22,0.85)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(17, 0); ctx.lineTo(-9, -10); ctx.lineTo(-3, 0); ctx.lineTo(-9, 10);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  ctx.font = 'bold 12px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = compass.color;
+  ctx.strokeStyle = 'rgba(6,13,22,0.9)';
+  ctx.lineWidth = 3.4;
+  const label = `${compass.label} ${compass.steps ?? '—'} steps`;
+  ctx.strokeText(label, ax, ay - 18);
+  ctx.fillText(label, ax, ay - 18);
+}
+
 export function drawMaze(ctx, game, particles) {
   const vault = game.vault;
   const pal = vault.spec.palette;
@@ -333,6 +432,9 @@ export function drawMaze(ctx, game, particles) {
       drawTrap(ctx, trap, toScreenX(trap.x), toScreenY(trap.y), t, game.clock);
     }
   }
+  drawFloodWash(ctx, game, x0, x1, y0, y1, toScreenX, toScreenY, t);
+  for (const portal of vault.portals) drawPortal(ctx, portal, toScreenX(portal.x), toScreenY(portal.y), t, game.clock);
+  for (const shrine of vault.shrines) drawShrine(ctx, shrine, toScreenX(shrine.x), toScreenY(shrine.y), t, game.clock);
   for (const door of vault.doors) drawDoor(ctx, door, toScreenX(door.x), toScreenY(door.y), t);
   for (const gem of vault.gems) if (!gem.taken) drawGem(ctx, gem, toScreenX(gem.x), toScreenY(gem.y), t, game.clock);
   for (const key of vault.brassKeys) if (!key.taken) drawKey(ctx, toScreenX(key.x), toScreenY(key.y), t, game.clock);
@@ -381,11 +483,22 @@ export function drawMaze(ctx, game, particles) {
 
   // Waypoint trail: dotted route the click asked for.
   if (game.waypoint && game.waypoint.route.length > 1) {
-    ctx.fillStyle = '#57e6c9';
+    ctx.strokeStyle = 'rgba(6,90,76,0.85)';
+    ctx.lineWidth = 11; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    game.waypoint.route.forEach((node, i) => {
+      const cx = toScreenX(node.x) + t / 2, cy = toScreenY(node.y) + t / 2;
+      if (i === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+    });
+    ctx.stroke();
+    ctx.strokeStyle = '#19d3ae';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.fillStyle = '#eafff8';
     game.waypoint.route.forEach((node, i) => {
       if (i === 0) return;
       const cx = toScreenX(node.x) + t / 2, cy = toScreenY(node.y) + t / 2;
-      const pulse = 3.4 + Math.sin(game.clock * 6 - i * 0.7) * 1.3;
+      const pulse = 2.6 + Math.sin(game.clock * 6 - i * 0.7) * 0.9;
       ctx.globalAlpha = 0.9;
       ctx.beginPath(); ctx.arc(cx, cy, pulse, 0, Math.PI * 2); ctx.fill();
     });
@@ -401,7 +514,13 @@ export function drawMaze(ctx, game, particles) {
   }
 
   for (const wisp of game.wisps) drawWisp(ctx, wisp, toScreenX(wisp.x), toScreenY(wisp.y), game.clock);
+  // Hero locator ring: the player never gets lost in the stonework.
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.ellipse(toScreenX(game.player.x), toScreenY(game.player.y) + 15, 17, 7, 0, 0, Math.PI * 2);
+  ctx.stroke();
   drawPlayer(ctx, game, toScreenX(game.player.x), toScreenY(game.player.y), game.clock);
+  drawObjectiveArrow(ctx, game, toScreenX, toScreenY);
   particles.draw(ctx, camX - VIEW.x / t, camY - VIEW.y / t, t);
 
   // Lantern darkness: bright heart, deep edges. A flare washes it back.
@@ -409,7 +528,7 @@ export function drawMaze(ctx, game, particles) {
   const inner = 300 + game.flareFx * 420;
   const dark = ctx.createRadialGradient(px, py, inner * 0.45, px, py, inner + 330);
   dark.addColorStop(0, 'rgba(4,8,16,0)');
-  dark.addColorStop(1, `rgba(4,8,16,${0.44 - game.flareFx * 0.3})`);
+  dark.addColorStop(1, `rgba(4,8,16,${0.3 - game.flareFx * 0.2})`);
   ctx.fillStyle = dark;
   ctx.fillRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h);
   if (game.flareFx > 0) {
