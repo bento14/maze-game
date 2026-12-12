@@ -34,9 +34,9 @@ export function drawMenu(ctx, game) {
   centered(ctx, '✦ ☀ ✦', 150, '44px system-ui, sans-serif', '#ffd97a');
   centered(ctx, 'LANTERN OF THE', 216, 'bold 58px Georgia, serif', '#fff0b3');
   centered(ctx, 'SUNKEN VAULT', 282, 'bold 76px Georgia, serif', '#ffd257');
-  centered(ctx, 'Five flooded vaults. One Sun Seal each. A map that fills as you explore —', 326, '600 20px system-ui, sans-serif', '#eaf6ff');
-  centered(ctx, 'and sentry wisps that make every wrong turn cost hearts and time.', 354, '600 20px system-ui, sans-serif', '#eaf6ff');
-  centered(ctx, 'WASD / Arrows move · SHIFT dash · SPACE flare · Click = route trail · P pause', 392, 'bold 16px system-ui, sans-serif', '#9be7ff');
+  centered(ctx, 'Five flooded vaults. Rune portals, a rising tide, lantern shrines —', 326, '600 20px system-ui, sans-serif', '#eaf6ff');
+  centered(ctx, 'a compass to the Sun Seal, a map that fills as you explore, wisps that punish wrong turns.', 354, '600 20px system-ui, sans-serif', '#eaf6ff');
+  centered(ctx, 'WASD/Arrows move · SHIFT dash · SPACE flare · Click = route trail · Portals A/B jump', 392, 'bold 16px system-ui, sans-serif', '#9be7ff');
   centered(ctx, 'CHOOSE YOUR DESCENT  (keys 1 · 2 · 3)', 440, 'bold 15px system-ui, sans-serif', '#8fb6cc');
 
   for (const rect of DIFFICULTY_CARDS) {
